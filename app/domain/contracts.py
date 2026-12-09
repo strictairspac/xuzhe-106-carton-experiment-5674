@@ -28,6 +28,7 @@ RECORDS = [
 POLICY = {
     "routing_salt": "wholesale-2026q4-0", "min_count": 2, "bad_basis_points": 5000,
     "bad_lift_basis_points": 2500,
+    "health_bands": [[1, 99], [100, 299], [300, 100000]],
     "surfaces": {"bulk": [["trial-fill", 8500, "fill"], ["trial-lead", 1500, "lead"]],
                  "showroom": [["trial-showroom", 10000, "lead"]]},
 }
@@ -39,8 +40,9 @@ DEMOS = [(REQUEST, "CT-50"), ({"board": "bc", "boxes": 32}, "CT-81"),
 COMMANDS = {
     "store_impression": "为认证账户保存互斥分流的询价曝光，仅可写入本人请求。",
     "accept_quote_receipt": "用曝光编号和被选纸箱登记报价结果，有足够证据时切断变化组。",
+    "experiment_health": "按订单规模回看实验两组的失败率与停续建议。",
     "experiment_status": "逐实验查看当前启停状态和控制组、变化组计数。",
     "halt_experiment": "立即关闭指定实验并保留稳定分组标识，后续流量回落。",
 }
-VIEWER_COMMANDS = ("store_impression",)
+VIEWER_COMMANDS = ("store_impression", "experiment_health")
 PUBLISHER_COMMANDS = ("accept_quote_receipt", "halt_experiment")

@@ -92,3 +92,68 @@ def breached(arms, policy):
     above_ceiling = variant["failed"] * 10000 >= ceiling * n_variant
     excess = (variant["failed"] * n_control - control["failed"] * n_variant) * 10000
     return above_ceiling and excess >= lift * n_control * n_variant
+
+
+def band_limits(policy):
+    raw = policy.get("health_bands")
+    if not isinstance(raw, list) or not raw:
+        return [[1, 100000]]
+    result = []
+    for item in raw:
+        if not isinstance(item, list) or len(item) != 2:
+            raise ValueError("health bands must be [low, high]")
+        low = integer(item[0], "band lower", 0, 100000)
+        high = integer(item[1], "band upper", low, 100000)
+        result.append([low, high])
+    return result
+
+
+def _empty_arm():
+    return {"accepted": 0, "failed": 0}
+
+
+def _rate(arm):
+    total = arm["accepted"] + arm["failed"]
+    return arm["failed"] * 10000 // total if total else 0
+
+
+def _summary(arms):
+    control, variant = _rate(arms["control"]), _rate(arms["variant"])
+    return {"control": arms["control"], "variant": arms["variant"],
+            "control_rate_basis_points": control, "variant_rate_basis_points": variant,
+            "lift_basis_points": variant - control}
+
+
+def health_report(records, experiment, epoch, policy):
+    groups = [{"label": f"{low}-{high}" if high < 100000 else f"{low}+",
+               "low": low, "high": high, "control": _empty_arm(), "variant": _empty_arm()}
+              for low, high in band_limits(policy)]
+    overall = {"control": _empty_arm(), "variant": _empty_arm()}
+    for row in records:
+        assignment = row.get("assignment") or {}
+        if (row.get("kind") != "impression" or row.get("outcome") not in ("accepted", "failed")
+                or assignment.get("experiment") != experiment or assignment.get("epoch") != epoch
+                or assignment.get("arm") not in ("control", "variant")):
+            continue
+        boxes = (row.get("request") or {}).get("boxes")
+        if type(boxes) is not int:
+            continue
+        arm = assignment["arm"]
+        overall[arm][row["outcome"]] += 1
+        for group in groups:
+            if group["low"] <= boxes <= group["high"]:
+                group[arm][row["outcome"]] += 1
+                break
+    bands = [{**group, "summary": _summary(group)} for group in groups]
+    summary = _summary(overall)
+    halt = breached(overall, policy)
+    state = next((row for row in records if row.get("kind") == "experiment"
+                  and row.get("id") == experiment), None)
+    if state is not None and state.get("state") != "open":
+        halt, reason = True, "experiment_halted"
+    else:
+        reason = "overall_failure_rate"
+    return {"experiment": experiment, "epoch": epoch, "bands": bands, "overall": summary,
+            "like_for_like": dict(summary),
+            "recommendation": "halt" if halt else "continue",
+            "reason": reason}

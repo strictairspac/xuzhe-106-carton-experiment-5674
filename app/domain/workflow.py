@@ -2,7 +2,7 @@ from hashlib import sha256
 import json
 import re
 
-from .allocation import breached, counts
+from .allocation import breached, counts, health_report
 from .engine import evaluate
 
 
@@ -74,6 +74,8 @@ def apply(command, payload, records, policy, context):
     if command == "accept_quote_receipt":
         return receipt(payload, records, policy)
     experiment = row_for(records, payload.get("experiment"), "experiment")
+    if command == "experiment_health":
+        return {"response": health_report(records, experiment["id"], experiment["epoch"], policy)}
     if command == "experiment_status":
         return {"response": {"experiment": experiment["id"], "state": experiment["state"],
                              "epoch": experiment["epoch"],
